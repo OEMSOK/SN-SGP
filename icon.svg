@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1c1917"/>
+      <stop offset="100%" stop-color="#292524"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f6df8c"/>
+      <stop offset="50%" stop-color="#d4a024"/>
+      <stop offset="100%" stop-color="#9e7112"/>
+    </linearGradient>
+    <linearGradient id="plat" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f8fafc"/>
+      <stop offset="50%" stop-color="#cbd5e1"/>
+      <stop offset="100%" stop-color="#64748b"/>
+    </linearGradient>
+  </defs>
+  <rect width="192" height="192" rx="40" fill="url(#bg)"/>
+  <circle cx="96" cy="96" r="68" fill="none" stroke="url(#gold)" stroke-width="2.5" opacity="0.45"/>
+  <!-- Diamond / Gem facet -->
+  <polygon points="96,38 134,74 96,154 58,74" fill="none" stroke="url(#plat)" stroke-width="6" stroke-linejoin="round"/>
+  <polygon points="96,38 120,74 96,154 72,74" fill="url(#gold)" opacity="0.22"/>
+  <polygon points="96,52 122,74 96,134 70,74" fill="url(#gold)"/>
+  <line x1="58" y1="74" x2="134" y2="74" stroke="#fff7d6" stroke-width="3" opacity="0.85"/>
+  <polygon points="96,52 110,74 96,96 82,74" fill="#fff7d6" opacity="0.55"/>
+</svg>
