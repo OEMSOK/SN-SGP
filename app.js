@@ -58,8 +58,11 @@
     unlocked: true
   };
 
-  // Check optional PIN lock on startup
-  if (state.data.settings.pinEnabled && state.data.settings.pinCode) {
+  const SESSION_KEY = 'sgp_logged_in';
+
+  // Check password login on startup (stays signed in for current tab session)
+  const hasPasswordLock = state.data.settings.pinEnabled && state.data.settings.pinCode;
+  if (hasPasswordLock && sessionStorage.getItem(SESSION_KEY) !== '1') {
     state.unlocked = false;
   }
 
@@ -340,6 +343,8 @@
     const logoSrc = s.logoDataUrl || './icon.svg';
     document.getElementById('sidebar-logo-img').src = logoSrc;
     document.getElementById('drawer-logo-img').src = logoSrc;
+    const lockLogo = document.getElementById('lock-logo-img');
+    if (lockLogo) lockLogo.src = logoSrc;
     document.getElementById('sidebar-date').textContent = D.formatDateDisplay(D.todayISO());
     document.getElementById('topbar-exchange-label').textContent = `1$ = ${Number(s.exchangeRate).toLocaleString('en-US')}៛`;
 
@@ -2736,20 +2741,20 @@
           </div>
         </div>
 
-        <!-- Security PIN -->
+        <!-- Security Password -->
         <div class="card">
-          <div class="card-header"><h3 class="card-title">សុវត្ថិភាព (លេខកូដ PIN)</h3></div>
+          <div class="card-header"><h3 class="card-title">សុវត្ថិភាព (ពាក្យសម្ងាត់ចូលប្រព័ន្ធ)</h3></div>
           <div class="card-body section-gap" style="gap:10px;">
             <label style="display:flex;align-items:center;gap:9px;font-size:13.5px;font-weight:600;">
-              <input type="checkbox" id="set-pin-en" ${s.pinEnabled ? 'checked' : ''}> បើកដំណើរការចាក់សោ PIN ពេលចូលកម្មវិធី
+              <input type="checkbox" id="set-pin-en" ${s.pinEnabled ? 'checked' : ''}> បើកដំណើរការផ្ទាំង Login ពេលចូលប្រព័ន្ធ
             </label>
             <div class="form-group">
-              <label class="form-label">លេខកូដ PIN (4-8 ខ្ទង់)</label>
-              <input type="password" inputmode="numeric" maxlength="8" class="form-control" id="set-pin-code" value="${esc(s.pinCode || '')}" placeholder="ឧ. 1234">
+              <label class="form-label">ពាក្យសម្ងាត់ (យ៉ាងតិច 4 តួអក្សរ)</label>
+              <input type="password" maxlength="32" class="form-control" id="set-pin-code" value="${esc(s.pinCode || '')}" placeholder="admin123">
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <button class="btn btn-outline" id="btn-save-pin">រក្សាទុក PIN</button>
-              ${s.pinEnabled && s.pinCode ? '<button class="btn btn-dark" id="btn-lock-now">ចាក់សោឥឡូវ</button>' : ''}
+              <button class="btn btn-outline" id="btn-save-pin">រក្សាទុកពាក្យសម្ងាត់</button>
+              ${s.pinEnabled && s.pinCode ? '<button class="btn btn-dark" id="btn-lock-now">ចាកចេញ / ចាក់សោ</button>' : ''}
             </div>
           </div>
         </div>
@@ -2826,22 +2831,17 @@
       const enabled = el.querySelector('#set-pin-en').checked;
       const pin = el.querySelector('#set-pin-code').value.trim();
       if (enabled && pin.length < 4) {
-        toast('សូមកំណត់លេខកូដ PIN យ៉ាងតិច 4 ខ្ទង់', 'warning');
+        toast('សូមកំណត់ពាក្យសម្ងាត់យ៉ាងតិច 4 តួអក្សរ', 'warning');
         return;
       }
       state.data.settings.pinEnabled = enabled;
       state.data.settings.pinCode = pin;
       persist();
-      toast('បានរក្សាទុកការកំណត់ PIN', 'success');
+      toast('បានរក្សាទុកពាក្យសម្ងាត់ជោគជ័យ', 'success');
       renderSettings(el);
     });
 
-    el.querySelector('#btn-lock-now')?.addEventListener('click', () => {
-      state.unlocked = false;
-      document.getElementById('lock-overlay').hidden = false;
-      document.getElementById('lock-pin-input').value = '';
-      document.getElementById('lock-error').textContent = '';
-    });
+    el.querySelector('#btn-lock-now')?.addEventListener('click', logoutApp);
   }
 
   function exportBackupJSON() {
@@ -3443,6 +3443,7 @@
     document.getElementById('pb-close-btn').addEventListener('click', closePriceBoard);
     document.getElementById('pb-fullscreen-btn').addEventListener('click', togglePriceBoardFullscreen);
     syncFullscreenLabel();
+    clearIdleTimer();
   }
 
   function closePriceBoard() {
@@ -3459,6 +3460,7 @@
       clearInterval(priceBoardTimer);
       priceBoardTimer = null;
     }
+    resetIdleTimer();
   }
 
   function togglePriceBoardFullscreen() {
@@ -3481,6 +3483,58 @@
     const lbl = document.getElementById('pb-fs-label');
     if (lbl) {
       lbl.textContent = document.fullscreenElement ? 'ចេញពេញអេក្រង់' : 'ពេញអេក្រង់';
+    }
+  }
+
+  const IDLE_TIMEOUT_MS = 60 * 1000; // 1 minute inactivity auto logout
+  let idleLogoutTimer = null;
+
+  function clearIdleTimer() {
+    if (idleLogoutTimer) {
+      clearTimeout(idleLogoutTimer);
+      idleLogoutTimer = null;
+    }
+  }
+
+  function isPriceBoardOpen() {
+    const pb = document.getElementById('priceboard-overlay');
+    return !!(pb && !pb.hidden);
+  }
+
+  function resetIdleTimer() {
+    clearIdleTimer();
+    if (!state.unlocked) return;
+    if (!(state.data.settings.pinEnabled && state.data.settings.pinCode)) return;
+    // Do not auto-logout while the Full Screen Price Board TV display is open
+    if (isPriceBoardOpen()) return;
+    idleLogoutTimer = setTimeout(() => {
+      logoutApp(true);
+    }, IDLE_TIMEOUT_MS);
+  }
+
+  function logoutApp(isAuto) {
+    clearIdleTimer();
+    state.unlocked = false;
+    sessionStorage.removeItem(SESSION_KEY);
+    closeDrawer();
+    closeModal();
+    closePriceBoard();
+    const lockOverlay = document.getElementById('lock-overlay');
+    const pinInput = document.getElementById('lock-pin-input');
+    const lockError = document.getElementById('lock-error');
+    const eyeIcon = document.getElementById('lock-eye-icon');
+    if (lockOverlay) lockOverlay.hidden = false;
+    if (lockError) lockError.textContent = '';
+    if (pinInput) {
+      pinInput.value = '';
+      pinInput.type = 'password';
+      setTimeout(() => pinInput.focus(), 120);
+    }
+    if (eyeIcon) {
+      eyeIcon.innerHTML = '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>';
+    }
+    if (isAuto !== true) {
+      toast('បានចាកចេញពីប្រព័ន្ធ', 'info');
     }
   }
 
@@ -3549,16 +3603,46 @@
       reader.readAsText(file);
     });
 
-    // PIN Lock handler
+    // Password Login & Logout handlers
     const unlockBtn = document.getElementById('btn-unlock');
     const pinInput = document.getElementById('lock-pin-input');
+    const lockOverlay = document.getElementById('lock-overlay');
+    const lockCard = document.getElementById('lock-card');
+    const lockError = document.getElementById('lock-error');
+    const togglePwdBtn = document.getElementById('btn-toggle-lock-pwd');
+    const eyeIcon = document.getElementById('lock-eye-icon');
+
+    const EYE_OPEN = '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>';
+    const EYE_OFF = '<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/>';
+
+    if (togglePwdBtn && pinInput && eyeIcon) {
+      togglePwdBtn.addEventListener('click', () => {
+        const isHidden = pinInput.type === 'password';
+        pinInput.type = isHidden ? 'text' : 'password';
+        eyeIcon.innerHTML = isHidden ? EYE_OFF : EYE_OPEN;
+        pinInput.focus();
+      });
+    }
+
     const tryUnlock = () => {
-      if (pinInput.value === state.data.settings.pinCode) {
+      const expected = state.data.settings.pinCode || 'admin123';
+      if (pinInput.value === expected) {
         state.unlocked = true;
-        document.getElementById('lock-overlay').hidden = true;
-        document.getElementById('lock-error').textContent = '';
+        sessionStorage.setItem(SESSION_KEY, '1');
+        lockOverlay.hidden = true;
+        lockError.textContent = '';
+        pinInput.value = '';
+        pinInput.type = 'password';
+        if (eyeIcon) eyeIcon.innerHTML = EYE_OPEN;
+        toast('សូមស្វាគមន៍ចូលមកកាន់ប្រព័ន្ធ!', 'success');
+        resetIdleTimer();
       } else {
-        document.getElementById('lock-error').textContent = 'លេខកូដ PIN មិនត្រឹមត្រូវទេ!';
+        lockError.textContent = 'ពាក្យសម្ងាត់មិនត្រឹមត្រូវទេ! សូមព្យាយាមម្តងទៀត';
+        if (lockCard) {
+          lockCard.classList.remove('shake');
+          void lockCard.offsetWidth;
+          lockCard.classList.add('shake');
+        }
         pinInput.value = '';
         pinInput.focus();
       }
@@ -3566,8 +3650,21 @@
     unlockBtn.addEventListener('click', tryUnlock);
     pinInput.addEventListener('keydown', e => { if (e.key === 'Enter') tryUnlock(); });
 
+    const sidebarLogout = document.getElementById('btn-sidebar-logout');
+    const drawerLogout = document.getElementById('btn-drawer-logout');
+    if (sidebarLogout) sidebarLogout.addEventListener('click', () => logoutApp(false));
+    if (drawerLogout) drawerLogout.addEventListener('click', () => logoutApp(false));
+
+    // Track user activity to reset 1-minute auto-logout timer
+    ['mousemove', 'mousedown', 'keydown', 'touchstart', 'scroll', 'click'].forEach(evt => {
+      document.addEventListener(evt, resetIdleTimer, { passive: true, capture: true });
+    });
+
     if (!state.unlocked) {
-      document.getElementById('lock-overlay').hidden = false;
+      lockOverlay.hidden = false;
+      setTimeout(() => pinInput.focus(), 120);
+    } else {
+      resetIdleTimer();
     }
 
     // Initial render

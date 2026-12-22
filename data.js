@@ -78,8 +78,8 @@
       logoDataUrl: './icon.svg',
       exchangeRate: 4050,
       invoicePrefix: 'SN',
-      pinEnabled: false,
-      pinCode: '',
+      pinEnabled: true,
+      pinCode: 'admin123',
       lowStockThreshold: 2,
       defaultPrintFormat: 'a4',
       ratesUpdatedAt: todayISO() + 'T08:30:00'
@@ -486,7 +486,7 @@
     transactions.sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
 
     return {
-      version: 6,
+      version: 7,
       settings,
       metals,
       inventory,
@@ -498,7 +498,7 @@
 
   function createEmptyData(existingSettings, existingMetals) {
     return {
-      version: 6,
+      version: 7,
       settings: existingSettings || createDefaultSettings(),
       metals: existingMetals || createDefaultMetals(),
       inventory: [],
@@ -650,8 +650,13 @@
       mergedSettings.shopTagline = defSettings.shopTagline;
     }
 
+    if (!mergedSettings.pinCode) {
+      mergedSettings.pinEnabled = true;
+      mergedSettings.pinCode = 'admin123';
+    }
+
     return {
-      version: 6,
+      version: 7,
       settings: mergedSettings,
       metals,
       inventory,

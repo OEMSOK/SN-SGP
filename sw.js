@@ -1,5 +1,5 @@
 const CACHE_NAME = 'sgp-gold-platinum-v7';
-const CACHE_NAME = 'sgp-gold-platinum-v15';
+const CACHE_NAME = 'sgp-gold-platinum-v18';
 const ASSETS = [
   './',
   './index.html',
