@@ -330,6 +330,25 @@ img {
   align-items: center;
   gap: 5px;
   color: #86efac;
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+.status-pill.is-syncing {
+  color: #fde68a;
+}
+
+.status-pill.is-syncing .dot-online {
+  background: #facc15;
+  animation: syncPulse 1s ease-in-out infinite;
+}
+
+.status-pill.is-offline {
+  color: #fdba74;
+}
+
+.status-pill.is-offline .dot-online {
+  background: #f97316;
 }
 
 .dot-online {
@@ -337,6 +356,12 @@ img {
   height: 6px;
   border-radius: 50%;
   background: #22c55e;
+  flex-shrink: 0;
+}
+
+@keyframes syncPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
 }
 
 /* Main Column */
@@ -3118,9 +3143,11 @@ body.priceboard-open {
   .pb-row {
     grid-template-columns: 1.4fr 1fr 1fr;
   }
+
   .pb-col-unit {
     display: none;
   }
+
   .pb-clock-box {
     order: 3;
     width: 100%;
@@ -3128,6 +3155,7 @@ body.priceboard-open {
     align-items: center;
     justify-content: space-between;
   }
+
   .pb-actions {
     margin-left: auto;
   }
@@ -3137,21 +3165,27 @@ body.priceboard-open {
   .pb-btn span {
     display: none;
   }
+
   .pb-btn {
     padding: 9px 11px;
   }
+
   .pb-row {
     grid-template-columns: 1.25fr 1fr 1fr;
   }
+
   .pb-cell {
     padding: 12px 10px;
   }
+
   .pb-metal-name {
     font-size: 14px;
   }
+
   .pb-usd {
     font-size: 18px;
   }
+
   .pb-khr {
     font-size: 11px;
   }

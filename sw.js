@@ -1,5 +1,5 @@
 const CACHE_NAME = 'sgp-gold-platinum-v7';
-const CACHE_NAME = 'sgp-gold-platinum-v14';
+const CACHE_NAME = 'sgp-gold-platinum-v15';
 const ASSETS = [
   './',
   './index.html',
@@ -26,6 +26,7 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
+  if (!event.request.url.startsWith(self.location.origin)) return;
   event.respondWith(
     caches.match(event.request).then((cached) => {
       if (cached) return cached;

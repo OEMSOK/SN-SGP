@@ -95,9 +95,191 @@
     settings: { title: 'តម្លៃ & ការកំណត់', sub: 'អត្រាតម្លៃមាស-ប្លាកទីន ព័ត៌មានហាង និងបម្រុងទុកទិន្នន័យ' }
   };
 
+  // ============================================================================
+  // Firebase Real-time Cloud Sync (Multi-Device Synchronization)
+  // ============================================================================
+
+  const FIREBASE_CONFIG = {
+    apiKey: "AIzaSyCiihYYcGpv0SJ8-0uO-YEAYBk7eJOB39Q",
+    authDomain: "sn-sgp.firebaseapp.com",
+    databaseURL: "https://sn-sgp-default-rtdb.asia-southeast1.firebasedatabase.app",
+    projectId: "sn-sgp",
+    storageBucket: "sn-sgp.firebasestorage.app",
+    messagingSenderId: "297178331217",
+    appId: "1:297178331217:web:7328669ac74210cedfe070",
+    measurementId: "G-7GF4S2S2ZB"
+  };
+  const FIREBASE_ROOT = 'sgp_store_data';
+  const CLIENT_ID = `dev_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+
+  const cloudSync = {
+    db: null,
+    ready: false,
+    applyingRemote: false,
+    pendingWrite: false,
+    pushTimer: null
+  };
+
+  function setSyncStatus(mode, text) {
+    const pill = document.getElementById('sync-status-pill');
+    const lbl = document.getElementById('sync-status-text');
+    if (pill) {
+      pill.classList.remove('is-syncing', 'is-offline');
+      if (mode === 'syncing') pill.classList.add('is-syncing');
+      if (mode === 'offline') pill.classList.add('is-offline');
+    }
+    if (lbl) lbl.textContent = text;
+  }
+
+  function toArray(val) {
+    if (Array.isArray(val)) return val.filter(Boolean);
+    if (val && typeof val === 'object') return Object.values(val).filter(Boolean);
+    return [];
+  }
+
+  function fromFirebaseSnapshot(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const txList = toArray(raw.transactions).map(tx => Object.assign({}, tx, {
+      items: toArray(tx.items),
+      tradeins: toArray(tx.tradeins)
+    }));
+    const prepared = {
+      version: Number(raw.version) || 6,
+      settings: raw.settings || {},
+      metals: toArray(raw.metals),
+      inventory: toArray(raw.inventory),
+      customers: toArray(raw.customers),
+      transactions: txList,
+      seqCounter: Number(raw.seqCounter) || (txList.length + 1)
+    };
+    return D.normalizeData(prepared);
+  }
+
+  function buildFirebasePayload(data) {
+    const clean = JSON.parse(JSON.stringify(data));
+    clean._updatedAt = Date.now();
+    clean._updatedBy = CLIENT_ID;
+    return clean;
+  }
+
+  function pushToFirebase() {
+    if (!cloudSync.db || cloudSync.applyingRemote) return;
+    if (!cloudSync.ready) {
+      cloudSync.pendingWrite = true;
+      return;
+    }
+    if (cloudSync.pushTimer) clearTimeout(cloudSync.pushTimer);
+    cloudSync.pushTimer = setTimeout(() => {
+      try {
+        setSyncStatus('syncing', 'កំពុងធ្វើសមកាលកម្ម...');
+        const payload = buildFirebasePayload(state.data);
+        cloudSync.db.ref(FIREBASE_ROOT).set(payload)
+          .then(() => {
+            setSyncStatus('online', 'ភ្ជាប់ Cloud');
+          })
+          .catch(err => {
+            console.warn('Firebase write error:', err);
+            setSyncStatus('offline', 'Offline (ក្នុងម៉ាស៊ីន)');
+          });
+      } catch (err) {
+        console.warn('Firebase payload error:', err);
+        setSyncStatus('offline', 'Offline (ក្នុងម៉ាស៊ីន)');
+      }
+    }, 120);
+  }
+
+  function refreshUIAfterRemoteSync() {
+    updateShellUI();
+
+    // Update live Full Screen Price Board immediately if open
+    const pb = document.getElementById('priceboard-overlay');
+    if (pb && !pb.hidden) {
+      openPriceBoard();
+    }
+
+    // Avoid overwriting inputs while user is actively typing in a form/modal
+    const modalOpen = !document.getElementById('modal-backdrop').hidden;
+    const activeTag = document.activeElement ? document.activeElement.tagName : '';
+    const isTyping = activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT';
+    if (!modalOpen && !(isTyping && (state.view === 'pos' || state.view === 'settings'))) {
+      renderCurrentView();
+    }
+  }
+
+  function initFirebase() {
+    if (typeof window.firebase === 'undefined' || !window.firebase.database) {
+      setSyncStatus('offline', 'Offline (ក្នុងម៉ាស៊ីន)');
+      return;
+    }
+    try {
+      if (!window.firebase.apps || !window.firebase.apps.length) {
+        window.firebase.initializeApp(FIREBASE_CONFIG);
+      }
+      cloudSync.db = window.firebase.database();
+
+      // Track live connectivity status
+      cloudSync.db.ref('.info/connected').on('value', (snap) => {
+        if (snap.val() === true) {
+          setSyncStatus('online', 'ភ្ជាប់ Cloud');
+          if (cloudSync.ready && cloudSync.pendingWrite) {
+            cloudSync.pendingWrite = false;
+            pushToFirebase();
+          }
+        } else {
+          setSyncStatus('offline', 'Offline (ក្នុងម៉ាស៊ីន)');
+        }
+      });
+
+      // Listen for real-time store data updates across all devices
+      cloudSync.db.ref(FIREBASE_ROOT).on('value', (snapshot) => {
+        const val = snapshot.val();
+        const isFirstLoad = !cloudSync.ready;
+        cloudSync.ready = true;
+
+        if (!val) {
+          // Cloud database is empty: bootstrap with current local data
+          cloudSync.pendingWrite = false;
+          pushToFirebase();
+          return;
+        }
+
+        // Ignore echo from our own write after initial load
+        if (!isFirstLoad && val._updatedBy === CLIENT_ID) {
+          return;
+        }
+
+        // If local user made an edit before first cloud snapshot arrived, push local changes
+        if (isFirstLoad && cloudSync.pendingWrite) {
+          cloudSync.pendingWrite = false;
+          pushToFirebase();
+          return;
+        }
+
+        const remoteData = fromFirebaseSnapshot(val);
+        if (!remoteData) return;
+
+        cloudSync.applyingRemote = true;
+        try {
+          state.data = remoteData;
+          D.saveData(state.data);
+          refreshUIAfterRemoteSync();
+        } finally {
+          cloudSync.applyingRemote = false;
+        }
+      }, (err) => {
+        console.warn('Firebase read error:', err);
+        setSyncStatus('offline', 'Offline (ក្នុងម៉ាស៊ីន)');
+      });
+    } catch (err) {
+      console.error('Firebase init failed:', err);
+      setSyncStatus('offline', 'Offline (ក្នុងម៉ាស៊ីន)');
+    }
+  }
+
   // Helpers
   function persist() {
     D.saveData(state.data);
+    pushToFirebase();
   }
 
   function getMetal(id) {
@@ -3391,6 +3573,9 @@
     // Initial render
     updateShellUI();
     renderCurrentView();
+
+    // Connect Firebase real-time sync so all devices share identical data
+    initFirebase();
 
     // Register Service Worker only on http/https origins (avoids file:// warnings)
     if ('serviceWorker' in navigator && /^https?:$/i.test(location.protocol)) {

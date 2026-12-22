@@ -78,7 +78,7 @@
         </div>
         <div class="sidebar-meta">
           <span id="sidebar-date">—</span>
-          <span class="status-pill"><span class="dot-online"></span> រក្សាទុកស្វ័យប្រវត្តិ</span>
+          <span class="status-pill is-syncing" id="sync-status-pill"><span class="dot-online"></span> <span id="sync-status-text">កំពុងភ្ជាប់ Cloud...</span></span>
         </div>
       </div>
     </aside>
@@ -203,6 +203,10 @@
 
   <!-- Hidden file input for JSON restore -->
   <input type="file" id="restore-file-input" accept="application/json,.json" hidden>
+
+  <!-- Firebase Compat SDKs (Real-time Cloud Sync) -->
+  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-database-compat.js"></script>
 
   <script src="./data.js"></script>
   <script src="./app.js"></script>
